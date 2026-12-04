@@ -191,11 +191,17 @@ func (r *customerFunc) As(args ...any) (any, error) {
 		if intTemp, err := conv.Convert[int64](args[1]); err == nil {
 			return intTemp, nil
 		}
+		if cond.IsZero(args[1]) { //零值直接返回0
+			return int64(0), nil
+		}
 		return 0, fmt.Errorf("参数不是int64类型：%v", args[1])
 	}
 	if typeName == "bool" {
 		if boolTemp, err1 := conv.Convert[bool](args[1]); err1 == nil {
 			return boolTemp, nil
+		}
+		if cond.IsZero(args[1]) {
+			return false, nil
 		}
 		return false, fmt.Errorf("参数不是bool类型：%v", args[1])
 	}
@@ -208,6 +214,9 @@ func (r *customerFunc) As(args ...any) (any, error) {
 	if typeName == "float" || typeName == "float64" {
 		if timeTemp, err1 := conv.Convert[float64](args[1]); err1 == nil {
 			return timeTemp, nil
+		}
+		if cond.IsZero(args[1]) {
+			return float64(0), nil
 		}
 		return time.Time{}, fmt.Errorf("参数不是float类型：%v", args[1])
 	}
