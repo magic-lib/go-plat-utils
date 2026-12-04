@@ -240,6 +240,25 @@ func TestAsFunction(t *testing.T) {
 	fmt.Println(customList)
 	return
 }
+
+func TestAsFunction22(t *testing.T) {
+	orderListStr := `[{"apply_account_id":388,"audit_time":{"seconds":1796376334},"company_no":"LG005","disburse_amount":4750,"id":1289,"is_interesting":true,"loan_finish_num":1,"max_apply_amount":10000,"member_group":"M7","member_id":367449,"member_mobile":"0967199625","member_nrc":"149841/72/1","member_type":"LG","order_apply_time":{"seconds":1796376296},"order_end_time":{"seconds":1830204000},"order_exstatus":1,"order_interest_date":{"seconds":1798754400},"order_no":"20261204112456000068","order_overdue_day":{"seconds":1800828000},"order_start_time":{"seconds":1798754400},"order_status":2,"pay_account":"0261020003184","pay_account_id":183893,"pay_banktype":"INDO","pay_method":"OtherBank","pay_name":"Cornelius Kaabwe","plan_amount_month":629.17,"plan_deduction_month":679.54,"plan_term":12,"product_amount":5000,"product_ext_audit_fee":250,"product_ext_insurance_month":25,"product_ext_insurance_rate":0.005,"product_ext_zero_amount_total":304.4,"product_ext_zero_days":27,"product_ext_zero_month":25.37,"product_id":1,"product_interest_rate":0.0699,"product_term":12,"repay_auto_debit":true,"repay_method":"LG","risk_code":"M01(M7-P1-Y)","risk_value":"Declined","subject_team_id":16,"total_loan_amount":5000,"update_time":{"seconds":1796376333},"user_id":224},{"apply_account_id":388,"audit_time":{"seconds":1796375318},"company_no":"LG005","disburse_amount":9500,"id":1288,"is_interesting":true,"loan_finish_num":1,"max_apply_amount":10000,"member_group":"M7","member_id":367449,"member_mobile":"0967199625","member_nrc":"149841/72/1","member_type":"LG","order_apply_time":{"seconds":1796375243},"order_end_time":{"seconds":1830204000},"order_exstatus":1,"order_interest_date":{"seconds":1798754400},"order_no":"20261204110724000068","order_overdue_day":{"seconds":1800828000},"order_start_time":{"seconds":1798754400},"order_status":2,"pay_account":"0261020003184","pay_account_id":183893,"pay_banktype":"INDO","pay_method":"OtherBank","pay_name":"Cornelius Kaabwe","plan_amount_month":1258.35,"plan_deduction_month":1359.08,"plan_term":12,"product_amount":10000,"product_ext_audit_fee":500,"product_ext_insurance_month":50,"product_ext_insurance_rate":0.005,"product_ext_zero_amount_total":608.81,"product_ext_zero_days":27,"product_ext_zero_month":50.73,"product_id":3,"product_interest_rate":0.0699,"product_term":12,"repay_auto_debit":true,"repay_method":"LG","risk_code":"M01(M7-P1-Y)","risk_value":"Declined","subject_team_id":16,"total_loan_amount":10000,"update_time":{"seconds":1796375318},"user_id":224},{"apply_account_id":388,"audit_time":{"seconds":1794404556},"company_no":"LG005","disburse_amount":9500,"dpd":384,"id":951,"is_interesting":true,"max_apply_amount":10000,"member_group":"M7","member_id":367449,"member_mobile":"0967199625","member_nrc":"149841/72/1","member_type":"LG","order_apply_time":{"seconds":1794404521},"order_end_time":{"seconds":1827525600},"order_finish_time":{"seconds":1794404640},"order_interest_date":{"seconds":1796076000},"order_no":"20261111154200000068","order_overdue_day":{"seconds":1798149600},"order_owner_time":{"seconds":1794404556},"order_start_time":{"seconds":1796076000},"order_status":5,"order_trans_time":{"seconds":1794404586},"paid_principal":10000,"paid_zero_interest":442.7,"pay_account":"0967199625","pay_account_id":388,"pay_banktype":"Mtn","pay_method":"MtnMoney","pay_name":"Cornelius Kaabwe","plan_amount_month":1258.35,"plan_deduction_month":1345.24,"plan_term":12,"product_amount":10000,"product_ext_audit_fee":500,"product_ext_insurance_month":50,"product_ext_insurance_rate":0.005,"product_ext_zero_amount_total":442.7,"product_ext_zero_days":19,"product_ext_zero_month":36.89,"product_id":3,"product_interest_rate":0.0699,"product_term":12,"repay_account":"0967199625","repay_auto_debit":true,"repay_lasttime":{"seconds":1794404640},"repay_method":"LG","risk_code":"M7-K2-Y","risk_value":"Credit_Normal","subject_team_id":16,"total_loan_amount":10000,"total_paid":10442.7,"update_time":{"seconds":1794404640},"user_id":224}]`
+	orderList := []map[string]any{}
+	err := conv.Unmarshal([]byte(orderListStr), &orderList)
+	condTypeCustomVarPattern := `As('int64',If(Len(order_list)>=1,JsonGet(Index(order_list, 0),'order_finish_time.seconds'), 0))`
+	//condTypeCustomVarPattern = `If(Len(order_list)>=1,JsonGet(Index(order_list, 0),'order_finish_time.seconds'), 0)`
+	ruleLogic := ruleengine.NewEngineLogic()
+	customList, err := ruleLogic.EvaluateString(condTypeCustomVarPattern, map[string]any{
+		"order_list": orderList,
+	})
+	if err != nil {
+		fmt.Println(customList)
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(customList)
+	return
+}
 func TestIfFunction11(t *testing.T) {
 	condTypeCustomVarPattern := `birthday+',' + birthday2`
 	ruleLogic := ruleengine.NewEngineLogic()
