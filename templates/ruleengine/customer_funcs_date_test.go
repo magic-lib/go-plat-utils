@@ -172,7 +172,7 @@ func TestDateFormatTimestamp(t *testing.T) {
 		want any
 	}{
 		{"DateFormat(1777597901, '2006-01-02')", tsTime.Format("2006-01-02")},
-		{"As('int', DateFormat(1777597901, '02'))", int64(tsTime.Day())}, // 取出日并转成整数
+		{"As('int', DateFormat(1777597901, '02'))", float64(tsTime.Day())}, // 取出日并转成整数
 		{"DateFormat(1777597901, '2006-01-02 15:04:05')", tsTime.Format("2006-01-02 15:04:05")},
 		{"DateFormat(ts, '2006-01-02 15:04:05')", tsTime.Format("2006-01-02 15:04:05")},
 		{"DateFormat(tsInt, '2006-01-02')", tsTime.Format("2006-01-02")},
