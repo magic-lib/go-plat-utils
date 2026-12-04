@@ -71,7 +71,6 @@ func NewEngineLogic() *EngineLogic {
 		"Map":       ruleLogicFunc.Map,
 		"Len":       ruleLogicFunc.Len,
 		"Index":     ruleLogicFunc.Index,
-		"At":        ruleLogicFunc.At,
 		"Intersect": ruleLogicFunc.Intersect, // 多个数组求交集
 		"Union":     ruleLogicFunc.Union,     // 多个数组求并集
 		// 脚本相关

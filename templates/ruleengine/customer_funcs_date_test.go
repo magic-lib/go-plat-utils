@@ -153,3 +153,56 @@ func TestNowFunction1(t *testing.T) {
 	newArgs3, _ := ruleExpr.RunString("DateAdd('2026-10-05 03:04:05', 1)", nil)
 	fmt.Println(newArgs3)
 }
+
+// TestDateFormatTimestamp DateFormat 传时间戳 + Go 日期格式，取出对应日期。
+// 期望值由 time.Unix 按本机时区算出，与 DateFormat 一致，不受运行环境时区影响
+func TestDateFormatTimestamp(t *testing.T) {
+	const ts int64 = 1777597901
+	tsTime := time.Unix(ts, 0)
+	params := map[string]any{
+		"ts":         ts,              // 秒级整数
+		"tsInt":      int(ts),         // int
+		"tsStr":      "1777597901",    // 字符串
+		"tsFloat":    float64(ts),     // float64
+		"tsMilli":    ts * 1000,       // 毫秒级，自动识别
+		"tsMilliStr": "1777597901000", // 毫秒级字符串
+	}
+	cases := []struct {
+		rule string
+		want any
+	}{
+		{"DateFormat(1777597901, '2006-01-02')", tsTime.Format("2006-01-02")},
+		{"As('int', DateFormat(1777597901, '02'))", int64(tsTime.Day())}, // 取出日并转成整数
+		{"DateFormat(1777597901, '2006-01-02 15:04:05')", tsTime.Format("2006-01-02 15:04:05")},
+		{"DateFormat(ts, '2006-01-02 15:04:05')", tsTime.Format("2006-01-02 15:04:05")},
+		{"DateFormat(tsInt, '2006-01-02')", tsTime.Format("2006-01-02")},
+		{"DateFormat(tsStr, '2006-01-02')", tsTime.Format("2006-01-02")},
+		{"DateFormat(tsFloat, '2006-01-02')", tsTime.Format("2006-01-02")},
+		{"DateFormat(tsMilli, '2006-01-02 15:04:05')", tsTime.Format("2006-01-02 15:04:05")},
+		{"DateFormat(tsMilliStr, '2006-01-02')", tsTime.Format("2006-01-02")},
+		{"DateFormat(1777597901000, '2006-01-02')", tsTime.Format("2006-01-02")},
+		{"DateFormat(ts, '2006/01/02')", tsTime.Format("2006/01/02")},
+		{"DateFormat(ts, '2006-01')", tsTime.Format("2006-01")},
+		{"DateFormat(ts, '15:04')", tsTime.Format("15:04")},
+		{"DateFormat(ts)", float64(ts)},                     // 不传格式时返回秒级时间戳
+		{"DateFormat(ts, 'unixmilli')", float64(ts * 1000)}, // 转毫秒时间戳
+		{"DateFormat(ts, 'yyyy-MM-dd')", "yyyy-MM-dd"},      // 只认 Go 的格式写法，yyyy-MM-dd 会原样返回
+	}
+	r := ruleengine.NewEngineLogic()
+	for _, c := range cases {
+		got, err := r.EvaluateString(c.rule, params)
+		if err != nil {
+			t.Fatalf("%s: %v", c.rule, err)
+		}
+		if got != c.want {
+			t.Errorf("%s = %#v, want %#v", c.rule, got, c.want)
+		}
+	}
+
+	// 空值、非时间参数返回错误
+	for _, rule := range []string{"DateFormat()", "DateFormat(none, '2006-01-02')", "DateFormat('abc', '2006-01-02')"} {
+		if _, err := r.EvaluateString(rule, map[string]any{"none": nil}); err == nil {
+			t.Errorf("%s: expected error", rule)
+		}
+	}
+}

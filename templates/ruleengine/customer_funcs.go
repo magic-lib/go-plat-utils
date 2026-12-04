@@ -496,11 +496,6 @@ func (r *customerFunc) Index(args ...any) (any, error) {
 	return list[index], nil
 }
 
-// At Index 的别名，按下标取元素，取不到返回 nil
-func (r *customerFunc) At(args ...any) (any, error) {
-	return r.Index(args...)
-}
-
 func (r *customerFunc) Len(args ...any) (any, error) {
 	if len(args) == 0 {
 		return float64(0), nil
