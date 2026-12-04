@@ -13,17 +13,21 @@ func TestAsConvert(t *testing.T) {
 		rule string
 		want any
 	}{
-		// int / int64：返回 int64，小数直接截断
-		{"As('int', '12')", int64(12)},
-		{"As('int', n)", int64(12)},
-		{"As('int64', s)", int64(34)},
-		{"As('INT', '12')", int64(12)}, // 类型名不区分大小写
-		{"As('int', neg)", int64(-5)},
-		{"As('int', 12.9)", int64(12)},
-		{"As('int', f)", int64(3)},
-		{"As('int', true)", int64(1)},
-		{"As('int', '')", int64(0)}, // 零值（空字符串、nil）返回 0，不报错
-		{"As('int', none)", int64(0)},
+		// int / int64：取整（小数直接截断）后以 float64 返回，与规则里的数字字面量类型一致
+		{"As('int', '12')", float64(12)},
+		{"As('int', n)", float64(12)},
+		{"As('int64', s)", float64(34)},
+		{"As('INT', '12')", float64(12)}, // 类型名不区分大小写
+		{"As('int', neg)", float64(-5)},
+		{"As('int', 12.9)", float64(12)},
+		{"As('int', f)", float64(3)},
+		{"As('int', true)", float64(1)},
+		{"As('int', '')", float64(0)}, // 零值（空字符串、nil）返回 0，不报错
+		{"As('int', none)", float64(0)},
+		{"As('int', s) == 34", true}, // 可直接与数字字面量比较、参与计算
+		{"As('int', s) > 3", true},
+		{"As('int', s) + 1", float64(35)},
+		{"As('int', f) * 2", float64(6)},
 		// float / float64：返回 float64，可直接与数字字面量比较、参与计算
 		{"As('float', s)", float64(34)},
 		{"As('float64', '1.5')", 1.5},
