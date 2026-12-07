@@ -961,10 +961,15 @@ func (r *customerFunc) Max(args ...any) (any, error) {
 	if len(args) == 0 {
 		return 0, fmt.Errorf("参数为空")
 	}
+	list := flattenArgs(args)
+	if len(list) == 0 {
+		// 传入的是空列表（如 Max([]) 或 Max(Map(空列表, ...))）：没有元素可比较，返回 0
+		return float64(0), nil
+	}
 	var currentNum float64
 	var found bool
 	var notFirst bool
-	lo.ForEach(flattenArgs(args), func(item any, _ int) {
+	lo.ForEach(list, func(item any, _ int) {
 		one, err := conv.Convert[float64](item)
 		if err != nil {
 			return
@@ -990,10 +995,15 @@ func (r *customerFunc) Min(args ...any) (any, error) {
 	if len(args) == 0 {
 		return 0, fmt.Errorf("参数为空")
 	}
+	list := flattenArgs(args)
+	if len(list) == 0 {
+		// 传入的是空列表（如 Min([]) 或 Min(Map(空列表, ...))）：没有元素可比较，返回 0
+		return float64(0), nil
+	}
 	var currentNum float64
 	var found bool
 	var notFirst bool
-	lo.ForEach(flattenArgs(args), func(item any, _ int) {
+	lo.ForEach(list, func(item any, _ int) {
 		one, err := conv.Convert[float64](item)
 		if err != nil {
 			return
