@@ -14,6 +14,13 @@ import (
 
 var timePatternRe = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$`)
 
+// unixSecondsRe 不超过 10 位的整数（可带负号），按秒级时间戳处理
+var unixSecondsRe = regexp.MustCompile(`^-?\d{1,10}$`)
+
+// unixMilliRe 11～13 位的整数（可带负号），按毫秒级时间戳处理：
+// 11～12 位当秒是 5138 年以后，没有实际意义，当毫秒对应 1970-03 ～ 2001-09-09
+var unixMilliRe = regexp.MustCompile(`^-?\d{11,13}$`)
+
 const (
 	ShortTimeForm10   = "0102150405"
 	ShortTimeForm12   = "060102150405"
@@ -101,10 +108,6 @@ func timestampToTime(timestamp *timestamppb.Timestamp) (time.Time, bool) {
 	return timestamp.AsTime(), true
 }
 
-func milliTime() int64 {
-	return time.Now().UnixMilli()
-}
-
 func toTimeFromNormal(v string) (time.Time, error) {
 	tLen := len(v)
 	if tLen == 0 {
@@ -162,14 +165,6 @@ func toTimeFromString(v string) (time.Time, bool) {
 			return t, true
 		}
 		t, err = timeParseWithZone(time.DateOnly, v)
-	} else if tLen == len(String(milliTime())) { //毫秒
-		if cond.IsNumeric(v) {
-			mcTempStr := v[0 : len(v)-3]
-			mcInt, _ := Int64(mcTempStr)
-			t = time.Unix(mcInt, 0)
-			err = nil
-			return t, true
-		}
 	} else if tLen == 19 { //毫秒
 		t, err = timeParseWithZone(time.DateTime, v)
 		if err != nil {
@@ -211,6 +206,22 @@ func toTimeFromString(v string) (time.Time, bool) {
 		parsedTime, err := parseTime(v)
 		if err == nil {
 			return parsedTime, true
+		}
+
+		// 秒级时间戳兜底：上面只认刚好 10 位的数字，2001-09-09 之前的时间戳（不足 10 位）
+		// 和 1970 年以前的负数时间戳都转不了；放在所有日期格式之后，不影响已能识别的格式
+		if unixSecondsRe.MatchString(v) {
+			if sec, ok := Int64(v); ok {
+				return time.Unix(sec, 0), true
+			}
+		}
+		// 毫秒级时间戳兜底：11～13 位的整数（可带负号）都按毫秒处理，并保留毫秒精度；
+		// 原来只认刚好 13 位且截掉了毫秒，2001-09-09 之前（11～12 位）和负数的毫秒时间戳都转不了。
+		// 同样放在所有日期格式之后，不影响已能识别的格式（如 20060102150405）
+		if unixMilliRe.MatchString(v) {
+			if ms, ok := Int64(v); ok {
+				return time.UnixMilli(ms), true
+			}
 		}
 
 		{ //2023-04-14T10:09:00Z

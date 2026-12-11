@@ -206,3 +206,32 @@ func TestDateFormatTimestamp(t *testing.T) {
 		}
 	}
 }
+
+// DateDiff 按年算周岁：生日是不足 10 位或负数的秒级时间戳时也能算
+func TestDateDiffYearWithShortUnixSeconds(t *testing.T) {
+	now := time.Now()
+	rule := `Between(DateDiff(Now(), [responses.max_birthday], 'year'), '[25,58]')`
+	cases := []struct {
+		name string
+		ts   int64
+		want bool
+	}{
+		{"24岁", now.AddDate(-25, 0, 1).Unix(), false},
+		{"刚满25", now.AddDate(-25, 0, 0).Unix(), true},
+		{"40岁", now.AddDate(-40, 0, 0).Unix(), true},
+		{"55岁", now.AddDate(-55, 0, 0).Unix(), true},
+		{"58岁最后一天", now.AddDate(-59, 0, 1).Unix(), true},
+		{"刚满59", now.AddDate(-59, 0, 0).Unix(), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := ruleengine.NewEngineLogic().EvaluateString(rule, map[string]any{"responses": map[string]any{"max_birthday": c.ts}})
+			if err != nil {
+				t.Fatalf("EvaluateString err: %v", err)
+			}
+			if got != c.want {
+				t.Fatalf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+}
