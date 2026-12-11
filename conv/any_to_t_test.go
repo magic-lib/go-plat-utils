@@ -567,3 +567,73 @@ func TestAnyToString2(t *testing.T) {
 	mm = conv.String(aaa)
 	fmt.Println(mm)
 }
+
+// 秒级时间戳转时间：不足 10 位（2001-09-09 之前）和负数（1970 年以前）也要能转，数字和字符串都认
+func TestConvertTimeFromShortUnixSeconds(t *testing.T) {
+	cases := []struct {
+		name string
+		val  any
+		want int64
+	}{
+		{"10位", int64(1008095926), 1008095926},
+		{"9位int64", int64(534710335), 534710335},
+		{"9位float64", float64(534710335), 534710335},
+		{"8位", int64(61324726), 61324726},
+		{"9位字符串", "534710335", 534710335},
+		{"负数10位", int64(-315619200), -315619200},
+		{"负数8位", int64(-64819274), -64819274},
+		{"负数float64", float64(-64819274), -64819274},
+		{"负数1", int64(-1), -1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := conv.Convert[time.Time](c.val)
+			if err != nil {
+				t.Fatalf("Convert[time.Time](%v) err: %v", c.val, err)
+			}
+			if got.Unix() != c.want {
+				t.Fatalf("Convert[time.Time](%v) = %d, want %d", c.val, got.Unix(), c.want)
+			}
+		})
+	}
+	// 已能识别的日期格式不受影响
+	if got, err := conv.Convert[time.Time]("20060102"); err != nil || got.Format("2006-01-02") != "2006-01-02" {
+		t.Fatalf("Convert[time.Time](\"20060102\") = %v, %v", got, err)
+	}
+}
+
+// 毫秒级时间戳转时间：11～13 位都按毫秒处理，保留毫秒精度；负数、数字和字符串都认
+func TestConvertTimeFromUnixMilli(t *testing.T) {
+	cases := []struct {
+		name string
+		val  any
+		want int64 // 期望的毫秒时间戳
+	}{
+		{"13位", int64(1777597901123), 1777597901123},
+		{"13位字符串", "1777597901123", 1777597901123},
+		{"13位float64", float64(1777597901123), 1777597901123},
+		{"12位", int64(534710335123), 534710335123}, // 1986 年
+		{"12位字符串", "534710335123", 534710335123},
+		{"12位形似yyMMddHHmmss", "960101120000", 960101120000}, // 不会被当成 1996-01-01 12:00:00
+		{"11位", int64(61324726123), 61324726123},            // 1971 年
+		{"11位字符串", "12345678901", 12345678901},
+		{"负数11位", int64(-64819274123), -64819274123}, // 1967 年
+		{"负数13位", int64(-1315619200000), -1315619200000},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := conv.Convert[time.Time](c.val)
+			if err != nil {
+				t.Fatalf("Convert[time.Time](%v) err: %v", c.val, err)
+			}
+			if got.UnixMilli() != c.want {
+				t.Fatalf("Convert[time.Time](%v) = %d, want %d", c.val, got.UnixMilli(), c.want)
+			}
+		})
+	}
+	// 14 位数字按 20060102150405 日期格式解析，不当时间戳
+	got, err := conv.Convert[time.Time]("20260501031141")
+	if err != nil || got.Format("2006-01-02 15:04:05") != "2026-05-01 03:11:41" {
+		t.Fatalf("Convert[time.Time](\"20260501031141\") = %v, %v", got, err)
+	}
+}
