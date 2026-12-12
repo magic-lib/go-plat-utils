@@ -405,6 +405,18 @@ func TestJsonGet(t *testing.T) {
 	fmt.Println(customList)
 	return
 }
+func TestJsonGet11(t *testing.T) {
+	condTypeCustomVarPattern := `If(Len([list]) > 0, Max(Map([list], '[item.imscore]')), 0)`
+	ruleLogic := ruleengine.NewEngineLogic()
+	customList, err := ruleLogic.EvaluateString(condTypeCustomVarPattern, map[string]any{
+		"list": []any{},
+	})
+	if err != nil {
+		return
+	}
+	fmt.Println(customList)
+	return
+}
 func TestJoin(t *testing.T) {
 	condTypeCustomVarPattern := `Join('#', 'tag', 'mmm')`
 	ruleLogic := ruleengine.NewEngineLogic()

@@ -94,7 +94,7 @@ func NewEngineLogic() *EngineLogic {
 		"Now":        ruleLogicFunc.Now,
 		"DateFormat": ruleLogicFunc.DateFormat,
 		"DateAdd":    ruleLogicFunc.DateAdd,
-		"DateDiff":   ruleLogicFunc.DateDiff,
+		"DateDiff":   ruleLogicFunc.DateDiff, //两个时间戳相减
 		//"DateIsAfter":  ruleLogicFunc.DateIsAfter,
 		//"DateIsBefore": ruleLogicFunc.DateIsBefore,
 	}
@@ -292,6 +292,10 @@ func (r *EngineLogic) replaceRuleString(ruleString string) string {
 
 // runOneRuleString 一个规则进行判断
 func (r *EngineLogic) runOneRuleString(ruleString string, parameters map[string]any) (any, error) {
+	// 多句规则（分号分句、name = 表达式 定义变量）交给 runRuleStatements 处理
+	if statements, ok := splitRuleStatements(ruleString); ok {
+		return r.runRuleStatements(statements, parameters)
+	}
 	ruleString = r.replaceRuleString(ruleString)
 
 	expression, err := r.getExpressionByRuleString(ruleString)
@@ -337,6 +341,9 @@ func (r *EngineLogic) getRetValueKey(key string) string {
 func (r *EngineLogic) Vars(ruleString string) ([]string, error) {
 	if ruleString == "" {
 		return []string{}, nil
+	}
+	if statements, ok := splitRuleStatements(ruleString); ok {
+		return r.ruleStatementsVars(statements)
 	}
 	ruleString = r.replaceRuleString(ruleString)
 

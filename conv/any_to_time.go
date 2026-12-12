@@ -277,11 +277,29 @@ func getBySqlNullTime(src any) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// timeParseWithZone 统一时区，自动处理默认时区的问题
+// maxNormalYear / maxConfigYear 日期年份的合理范围：超过 5000 年的只认 9999 年这种「永久」配置值
+const (
+	maxNormalYear = 5000
+	maxConfigYear = 9999
+)
+
+// timeParseWithZone 统一时区，自动处理默认时区的问题。
+// 解析出的年份超过 5000 且不是 9999 时视为解析失败：这类结果基本是把数字时间戳误当成了日期
+// （如 61370501 被解析成 6137-05-01），交给后面的格式或时间戳兜底处理
 func timeParseWithZone(layout, timeStr string) (time.Time, error) {
+	var t time.Time
+	var err error
 	loc := conf.TimeLocation()
 	if loc != nil {
-		return time.ParseInLocation(layout, timeStr, loc)
+		t, err = time.ParseInLocation(layout, timeStr, loc)
+	} else {
+		t, err = time.Parse(layout, timeStr)
 	}
-	return time.Parse(layout, timeStr)
+	if err != nil {
+		return t, err
+	}
+	if year := t.Year(); year > maxNormalYear && year != maxConfigYear {
+		return time.Time{}, fmt.Errorf("year %d out of range: %s", year, timeStr)
+	}
+	return t, nil
 }
