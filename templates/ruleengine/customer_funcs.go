@@ -402,6 +402,10 @@ func (r *customerFunc) Filter(args ...any) (any, error) {
 			continue
 		}
 	}
+	//一个都没命中，且表达式执行有报错时，把错误抛出来（与 Find 一致），避免表达式写错时静默返回空数组
+	if len(retList) == 0 && itemCheck != nil && itemCheck.err != nil {
+		return nil, itemCheck.err
+	}
 	return retList, nil
 }
 
@@ -606,6 +610,9 @@ func toArrayList(funcName string, args []any) ([][]any, error) {
 // itemVarName 表达式里指代“当前元素”的变量名
 const itemVarName = "item"
 
+// itemNilLiterals 元素表达式里表示空值的写法
+var itemNilLiterals = []string{"nil", "null"}
+
 // itemExprChecker 针对单个元素求值的表达式校验器
 type itemExprChecker struct {
 	expression *govaluate.EvaluableExpression
@@ -659,6 +666,10 @@ func (r *customerFunc) newItemExprChecker(exprStr string) *itemExprChecker {
 		//形如 item.age、item.a.b 的变量，取根变量名即可
 		if pos := strings.IndexAny(varName, ".[ "); pos >= 0 {
 			varName = varName[:pos]
+		}
+		//nil、null 是空值字面量，不算引用了元素的变量
+		if lo.Contains(itemNilLiterals, varName) {
+			continue
 		}
 		if varName != "" {
 			varList = utils.AppendUniq(varList, varName)
@@ -725,6 +736,13 @@ func itemParams(item any) map[string]any {
 		}
 	}
 	params[itemVarName] = item //item 变量名优先级最高，避免元素里刚好有个字段叫 item
+	//表达式引擎没有空值关键字，nil、null 会被当成变量，这里绑定为空值，支持 item != nil 的写法；
+	//元素里刚好有同名字段时以字段为准
+	for _, name := range itemNilLiterals {
+		if _, ok := params[name]; !ok {
+			params[name] = nil
+		}
+	}
 	return params
 }
 

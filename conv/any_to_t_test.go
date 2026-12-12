@@ -637,3 +637,42 @@ func TestConvertTimeFromUnixMilli(t *testing.T) {
 		t.Fatalf("Convert[time.Time](\"20260501031141\") = %v, %v", got, err)
 	}
 }
+
+// 年份超过 5000 且不是 9999 的日期解析结果视为无效，纯数字时转而按时间戳处理
+func TestConvertTimeYearOutOfRange(t *testing.T) {
+	// 8 位数字能拼成 6137-05-01 这类日期时，应当按秒级时间戳解析
+	for _, sec := range []int64{61370501, 61370531, 61370467} {
+		for _, v := range []any{sec, conv.String(sec)} {
+			got, ok := conv.Time(v)
+			if !ok || !got.Equal(time.Unix(sec, 0)) {
+				t.Fatalf("Time(%#v) = %v, %v; want %v", v, got, ok, time.Unix(sec, 0))
+			}
+		}
+	}
+
+	// 9999 年是常见的「永久」配置值，仍按日期解析
+	for _, v := range []string{"99991231", "9999-12-31", "9999-12-31 23:59:59"} {
+		got, ok := conv.Time(v)
+		if !ok || got.Year() != 9999 || got.Month() != 12 || got.Day() != 31 {
+			t.Fatalf("Time(%q) = %v, %v; want 9999-12-31", v, got, ok)
+		}
+	}
+
+	// 正常日期不受影响
+	for v, want := range map[string]string{
+		"20160824":            "2016-08-24",
+		"2016-08-24":          "2016-08-24",
+		"5000-01-01":          "5000-01-01",
+		"2016-08-24 12:30:45": "2016-08-24",
+	} {
+		got, ok := conv.Time(v)
+		if !ok || got.Format(time.DateOnly) != want {
+			t.Fatalf("Time(%q) = %v, %v; want %s", v, got, ok, want)
+		}
+	}
+
+	// 非纯数字、年份超范围的日期字符串转换失败
+	if got, ok := conv.Time("6137-05-01"); ok {
+		t.Fatalf("Time(%q) = %v, want failure", "6137-05-01", got)
+	}
+}
