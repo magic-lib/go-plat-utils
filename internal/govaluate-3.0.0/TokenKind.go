@@ -26,6 +26,9 @@ const (
 	CLAUSE_CLOSE
 
 	TERNARY
+
+	// NULL 空值字面量 nil / null
+	NULL
 )
 
 /*
@@ -66,6 +69,8 @@ func (kind TokenKind) String() string {
 		return "CLAUSE_CLOSE"
 	case TERNARY:
 		return "TERNARY"
+	case NULL:
+		return "NULL"
 	}
 
 	return "UNKNOWN"
