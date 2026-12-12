@@ -139,6 +139,12 @@ func readToken(stream *lexerStream, state lexerState, functions map[string]Expre
 				}
 			}
 
+			// 空值字面量：nil、null 统一解析为 nil
+			if tokenValue == "nil" || tokenValue == "null" {
+				kind = NULL
+				tokenValue = nil
+			}
+
 			// textual operator?
 			if tokenValue == "in" || tokenValue == "IN" {
 

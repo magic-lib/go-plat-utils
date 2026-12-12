@@ -373,6 +373,8 @@ func planValue(stream *tokenStream) (*evaluationStage, error) {
 	case PATTERN:
 		fallthrough
 	case BOOLEAN:
+		fallthrough
+	case NULL:
 		symbol = LITERAL
 		operator = makeLiteralStage(token.Value)
 	case TIME:

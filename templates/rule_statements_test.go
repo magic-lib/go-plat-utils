@@ -27,3 +27,20 @@ func TestRuleExprEngineStatements(t *testing.T) {
 		}
 	}
 }
+
+func TestRuleExprEngineNilLiteral(t *testing.T) {
+	e := NewRuleExprEngine()
+	params := map[string]any{"user": map[string]any{"name": nil, "age": 20}}
+	for expr, want := range map[string]any{
+		"[user.name] == null":                  true,
+		"[user.age] != nil ? 'adult' : 'none'": "adult",
+	} {
+		got, err := e.RunString(expr, params)
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", expr, err)
+		}
+		if got != want {
+			t.Fatalf("%s: got %#v, want %#v", expr, got, want)
+		}
+	}
+}

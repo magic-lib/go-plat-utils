@@ -66,6 +66,9 @@ func (this EvaluableExpression) findNextSQLString(stream *tokenStream, transacti
 			ret = "OR"
 		}
 
+	case NULL:
+		ret = "NULL"
+
 	case BOOLEAN:
 		if token.Value.(bool) {
 			ret = "1"
