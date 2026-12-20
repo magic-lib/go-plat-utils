@@ -30,6 +30,16 @@ func StrictParse(v string) (*semver.Version, error) {
 	return sv, nil
 }
 
+// Must 宽松解析版本号，解析失败直接 panic，适合用于包级变量、常量版本号等确定合法的场景，
+// 如 var minVersion = semverx.Must("1.2.0")。
+func Must(v string) *semver.Version {
+	sv, err := Parse(v)
+	if err != nil {
+		panic(err)
+	}
+	return sv
+}
+
 // IsValid 判断是否为合法版本号（宽松模式）。
 func IsValid(v string) bool {
 	_, err := semver.NewVersion(v)
@@ -125,6 +135,15 @@ func Patch(v string) (uint64, error) {
 		return 0, err
 	}
 	return sv.Patch(), nil
+}
+
+// Slice 返回 [主版本号, 次版本号, 修订号]，不含预发布版本和构建元数据，如 "v1.2.3-beta" → [1 2 3]。
+func Slice(v string) ([]uint64, error) {
+	sv, err := Parse(v)
+	if err != nil {
+		return nil, err
+	}
+	return []uint64{sv.Major(), sv.Minor(), sv.Patch()}, nil
 }
 
 // Prerelease 获取预发布版本信息，如 "1.2.3-beta.1" → "beta.1"，无则返回空串。
