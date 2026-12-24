@@ -2,16 +2,15 @@ package seqid_test
 
 import (
 	"testing"
-	"time"
 
-	"github.com/magic-lib/go-plat-cache/cache"
 	"github.com/magic-lib/go-plat-utils/id-generator/seqid"
 )
 
 // SetStartId 只能往大调，不能让已发出的 ID 再次发出
 func TestSetStartIdOnlyIncrease(t *testing.T) {
 	gen, err := seqid.NewIDGenerator[int64](&seqid.IDGenerator[int64]{
-		Namespace: "test", IdStore: cache.NewMemGoCache[int64](time.Hour, time.Hour), BatchSize: 10,
+		Namespace: "test", IdStore: &memStore{}, BatchSize: 10,
+		LockFunc: func(ns, key string) seqid.Locker { return &memLocker{} },
 	})
 	if err != nil {
 		t.Fatal(err)

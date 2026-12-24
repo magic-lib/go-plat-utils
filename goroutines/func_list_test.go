@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -32,10 +33,10 @@ func TestAsyncForEachWhile(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		arr = append(arr, i+1)
 	}
-	num := 0
+	var num int64
 	ret, err := goroutines.AsyncForEachWhile(arr, func(value int, key int) (bool, error) {
 		fmt.Println("value=", value)
-		num++
+		atomic.AddInt64(&num, 1)
 		//time.Sleep(1 * time.Second)
 		if value > 4 {
 			return false, fmt.Errorf("eeee")
@@ -49,10 +50,10 @@ func TestAsyncExecuteDataList2(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		arr = append(arr, i+1)
 	}
-	num := 0
+	var num int64
 	ret, err := goroutines.AsyncExecuteDataList(5*time.Minute, arr, func(value int, key int) (bool, error) {
 		fmt.Println("value=", value)
-		num++
+		atomic.AddInt64(&num, 1)
 		time.Sleep(1 * time.Second)
 		if value > 4 {
 			return false, fmt.Errorf("eeee")

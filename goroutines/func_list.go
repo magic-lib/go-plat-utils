@@ -1,8 +1,10 @@
 package goroutines
 
 import (
+	"fmt"
 	"github.com/hashicorp/go-multierror"
 	"github.com/samber/lo"
+	"log"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -58,6 +60,8 @@ func chunkSlice[T any](slice []T, chunkSize int) [][]T {
 }
 
 // AsyncForEachWhile 异步执行方法，返回是否全部执行
+//   - iteratee 的 index 是元素在 collection 中的下标；
+//   - iteratee 会被并发调用，写共享变量需自行加锁；某个元素 panic 不影响其余元素，最终返回 false 和错误。
 func AsyncForEachWhile[T any](collection []T,
 	iteratee func(item T, index int) (goon bool, err error), opt ...AsyncForEachWhileOptions) (complete bool, errExec error) {
 	if len(collection) == 0 {
@@ -108,10 +112,12 @@ func AsyncForEachWhile[T any](collection []T,
 		}
 	}
 
-	waitGroupTemp := newWaitGroup(option.TotalTimeout)
-	waitGroupTemp.add(len(collection))
+	var wg sync.WaitGroup
+	wg.Add(len(collection))
+	allDone := make(chan struct{})
 
 	var breakDataListFlag int64 = 0
+	var panicFlag atomic.Bool
 	var errTotal error
 	var mu sync.Mutex // 用于保护 errTotal
 
@@ -121,12 +127,16 @@ func AsyncForEachWhile[T any](collection []T,
 
 	//起一个协程，避免阻塞主程序
 	GoAsync(func(_ ...any) {
-		lo.ForEach(newCollection, func(item []T, _ int) {
+		defer func() {
+			wg.Wait()
+			close(allDone)
+		}()
+		lo.ForEach(newCollection, func(item []T, chunkIndex int) {
 			chunkList := item // 避免闭包捕获问题
 
 			if atomic.LoadInt64(&breakDataListFlag) > 0 {
 				//直接退出
-				waitGroupTemp.doneN(len(chunkList))
+				wg.Add(-len(chunkList))
 				return
 			}
 
@@ -138,14 +148,22 @@ func AsyncForEachWhile[T any](collection []T,
 					<-semaphore // 释放信号量
 				}()
 				lo.ForEach(chunkList, func(value T, index int) {
-					defer func() {
-						waitGroupTemp.done()
-					}()
+					defer wg.Done()
 					if atomic.LoadInt64(&breakDataListFlag) > 0 {
 						return
 					}
 
-					goonFlag, err := iteratee(value, index)
+					index += chunkIndex * option.ChunkSize // 分组内下标换算为 collection 的下标
+					var goonFlag, finished bool
+					var err error
+					GoSync(func(_ ...any) { // 单独捕获 panic，避免同组剩余元素不执行、调用方一直等到超时
+						goonFlag, err = iteratee(value, index)
+						finished = true
+					})
+					if !finished {
+						panicFlag.Store(true)
+						goonFlag, err = true, fmt.Errorf("AsyncForEachWhile index %d panic", index)
+					}
 					if err != nil {
 						mu.Lock()
 						errTotal = multierror.Append(errTotal, err)
@@ -154,19 +172,22 @@ func AsyncForEachWhile[T any](collection []T,
 					if !goonFlag {
 						atomic.AddInt64(&breakDataListFlag, 1)
 					}
-					return
 				})
 			})
 		})
 	})
 
-	err := waitGroupTemp.wait()
-	if err != nil {
-		return false, err
+	timer := time.NewTimer(option.TotalTimeout)
+	defer timer.Stop()
+	select {
+	case <-allDone:
+	case <-timer.C:
+		log.Println("goroutines wait: timeout exec over")
+		return false, fmt.Errorf("timeout exec over")
 	}
 
-	// 检查是否被主动中断
-	if atomic.LoadInt64(&breakDataListFlag) > 0 {
+	// 检查是否被主动中断，或有元素 panic
+	if atomic.LoadInt64(&breakDataListFlag) > 0 || panicFlag.Load() {
 		// 被中断，但有错误也返回错误
 		if errTotal != nil {
 			return false, errTotal

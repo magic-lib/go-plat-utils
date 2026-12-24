@@ -3,13 +3,31 @@ package seqid_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/magic-lib/go-plat-cache/cache"
-	"github.com/magic-lib/go-plat-locker/lock"
 	"github.com/magic-lib/go-plat-utils/id-generator/seqid"
 )
+
+// memStore 内存版 ID 存储
+type memStore struct{ m sync.Map }
+
+func (s *memStore) Get(_ context.Context, key string) (int64, error) {
+	v, _ := s.m.Load(key)
+	id, _ := v.(int64)
+	return id, nil
+}
+func (s *memStore) Set(_ context.Context, key string, val int64, _ time.Duration) (bool, error) {
+	s.m.Store(key, val)
+	return true, nil
+}
+
+// memLocker 进程内锁
+type memLocker struct{ mu sync.Mutex }
+
+func (l *memLocker) Lock(context.Context) error   { l.mu.Lock(); return nil }
+func (l *memLocker) UnLock(context.Context) error { l.mu.Unlock(); return nil }
 
 // tokenLocker 模拟带 token 的锁：只有加锁的同一个实例才能解锁
 type tokenLocker struct {
@@ -34,23 +52,13 @@ func (l *tokenLocker) UnLock(context.Context) error {
 	l.locked = false
 	return nil
 }
-func (l *tokenLocker) TryLock(ctx context.Context) (bool, error) { return true, l.Lock(ctx) }
-func (l *tokenLocker) TryLockFunc(ctx context.Context, f func()) (bool, error) {
-	return true, l.LockFunc(ctx, f)
-}
-func (l *tokenLocker) LockFunc(ctx context.Context, f func()) error {
-	_ = l.Lock(ctx)
-	f()
-	return l.UnLock(ctx)
-}
-func (l *tokenLocker) LockerType() string { return "token" }
 
 func TestIDGeneratorBatchAndLocker(t *testing.T) {
 	stats := &lockStats{}
 	gen, err := seqid.NewIDGenerator[int64](&seqid.IDGenerator[int64]{
 		Namespace: "test",
-		IdStore:   cache.NewMemGoCache[int64](time.Hour, time.Hour),
-		LockFunc: func(ns, key string) lock.Locker {
+		IdStore:   &memStore{},
+		LockFunc: func(ns, key string) seqid.Locker {
 			stats.created++
 			return &tokenLocker{stats: stats}
 		},
@@ -70,5 +78,16 @@ func TestIDGeneratorBatchAndLocker(t *testing.T) {
 	// 250 个 id 只需取 3 批，每批加锁一次，且解锁都由加锁的同一实例完成
 	if stats.locks != 3 || stats.badUnlocks != 0 || stats.created != 3 {
 		t.Fatalf("加锁 %d 次、创建锁 %d 个、错误解锁 %d 次; want 3, 3, 0", stats.locks, stats.created, stats.badUnlocks)
+	}
+}
+
+// 锁和存储都必须由调用方传入
+func TestNewIDGeneratorRequired(t *testing.T) {
+	lockFunc := func(ns, key string) seqid.Locker { return &memLocker{} }
+	if _, err := seqid.NewIDGenerator[int64](&seqid.IDGenerator[int64]{Namespace: "test", LockFunc: lockFunc}); err == nil {
+		t.Fatal("没传 IdStore 应报错")
+	}
+	if _, err := seqid.NewIDGenerator[int64](&seqid.IDGenerator[int64]{Namespace: "test", IdStore: &memStore{}}); err == nil {
+		t.Fatal("没传 LockFunc 应报错")
 	}
 }

@@ -3,24 +3,35 @@ package seqid
 import (
 	"context"
 	"fmt"
-	"github.com/magic-lib/go-plat-cache/cache"
-	"github.com/magic-lib/go-plat-locker/lock"
 	"github.com/orcaman/concurrent-map/v2"
 	"golang.org/x/exp/constraints"
 	"sync"
 	"time"
 )
 
+// Locker 分布式锁，go-plat-locker 的 lock.Locker 可直接传入。
+// 在本包定义而不引用 go-plat-locker、go-plat-cache：它们依赖 go-plat-utils，引用会形成循环依赖
+type Locker interface {
+	Lock(ctx context.Context) error
+	UnLock(ctx context.Context) error
+}
+
+// Store ID 存储，go-plat-cache 的 cache.CommCache 可直接传入；key 不存在时 Get 返回零值且 error 为 nil
+type Store[T constraints.Integer] interface {
+	Get(ctx context.Context, key string) (T, error)
+	Set(ctx context.Context, key string, val T, timeout time.Duration) (bool, error)
+}
+
 // IDGenerator 基于MySQL的分布式ID生成器
 type IDGenerator[T constraints.Integer] struct {
-	LockFunc     func(ns, key string) lock.Locker // 分布式锁，动态获取，避免锁的颗粒度太大的问题，可以解决从IdStore里公共取数据的问题
-	IdStore      cache.CommCache[T]               // 缓存的方法
-	Timeout      time.Duration                    // 缓存最长时间
-	Namespace    string                           // 命名空间
-	BatchSize    int                              // 批量获取ID的数量
-	currentIDMap cmap.ConcurrentMap[string, T]    // 当前ID
-	maxIDMap     cmap.ConcurrentMap[string, T]    // 已预取的最大ID
-	mu           sync.Mutex                       // 本地锁
+	LockFunc     func(ns, key string) Locker   // 分布式锁，必填，动态获取，避免锁的颗粒度太大的问题，可以解决从IdStore里公共取数据的问题
+	IdStore      Store[T]                      // 缓存的方法，必填
+	Timeout      time.Duration                 // 缓存最长时间
+	Namespace    string                        // 命名空间
+	BatchSize    int                           // 批量获取ID的数量
+	currentIDMap cmap.ConcurrentMap[string, T] // 当前ID
+	maxIDMap     cmap.ConcurrentMap[string, T] // 已预取的最大ID
+	mu           sync.Mutex                    // 本地锁
 }
 
 // NewIDGenerator 创建新的ID生成器实例
@@ -35,7 +46,7 @@ func NewIDGenerator[T constraints.Integer](idGen *IDGenerator[T]) (*IDGenerator[
 		return nil, fmt.Errorf("命名空间不能为空,避免冲突覆盖")
 	}
 	if idGen.LockFunc == nil {
-		setLocker(idGen)
+		return nil, fmt.Errorf("分布式锁不能为空，避免多实例发出重复ID")
 	}
 
 	if idGen.BatchSize <= 0 { // 默认批量预取 100 个，避免每次取号都加分布式锁并读写一次缓存
@@ -48,18 +59,6 @@ func NewIDGenerator[T constraints.Integer](idGen *IDGenerator[T]) (*IDGenerator[
 	idGen.maxIDMap = cmap.New[T]()
 
 	return idGen, nil
-}
-
-// setLocker 设置锁
-func setLocker[T constraints.Integer](idGen *IDGenerator[T]) {
-	if idGen.LockFunc != nil {
-		return
-	}
-
-	idGen.LockFunc = func(ns, key string) lock.Locker {
-		return lock.NewLocker(fmt.Sprintf("%s/%s", ns, key))
-	}
-	return
 }
 
 // SetStartId 设置起始ID
@@ -138,7 +137,9 @@ func (g *IDGenerator[T]) fetchBatchFromCache(key string, currMaxId T) (T, T, err
 		}()
 	}
 
-	curDataId, err := cache.NsGet[T](ctx, g.IdStore, g.Namespace, key)
+	// 与 go-plat-cache 的 cache.NsSet 保持相同的 key 格式，保证已有序号继续可用
+	storeKey := fmt.Sprintf("{%s}%s", g.Namespace, key)
+	curDataId, err := g.IdStore.Get(ctx, storeKey)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -153,7 +154,7 @@ func (g *IDGenerator[T]) fetchBatchFromCache(key string, currMaxId T) (T, T, err
 
 	//表明开始第一个，从1开始
 	endDataId := curDataId + T(g.BatchSize) - 1
-	_, err = cache.NsSet(ctx, g.IdStore, g.Namespace, key, endDataId, g.Timeout)
+	_, err = g.IdStore.Set(ctx, storeKey, endDataId, g.Timeout)
 	if err != nil {
 		return 0, 0, err
 	}

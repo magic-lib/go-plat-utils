@@ -34,7 +34,11 @@ func getPubKey(publickey []byte) (*rsa.PublicKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pub.(*rsa.PublicKey), err
+	rsaPub, ok := pub.(*rsa.PublicKey)
+	if !ok {
+		return nil, ErrPublicKey
+	}
+	return rsaPub, nil
 }
 
 // 设置私钥
@@ -51,7 +55,11 @@ func getPriKey(privatekey []byte) (*rsa.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pri2.(*rsa.PrivateKey), nil
+	rsaPri, ok := pri2.(*rsa.PrivateKey)
+	if !ok {
+		return nil, ErrPrivateKey
+	}
+	return rsaPri, nil
 }
 
 // 公钥加密或解密byte
@@ -67,8 +75,7 @@ func pubKeyByte(pub *rsa.PublicKey, in []byte, isEncrytp bool) ([]byte, error) {
 			return pubKeyDecrypt(pub, in)
 		}
 	} else {
-		iv := make([]byte, k)
-		out := bytes.NewBuffer(iv)
+		out := &bytes.Buffer{}
 		if err := pubKeyIO(pub, bytes.NewReader(in), out, isEncrytp); err != nil {
 			return nil, err
 		}
@@ -89,8 +96,7 @@ func priKeyByte(pri *rsa.PrivateKey, in []byte, isEncrytp bool) ([]byte, error) 
 			return rsa.DecryptPKCS1v15(rand.Reader, pri, in)
 		}
 	} else {
-		iv := make([]byte, k)
-		out := bytes.NewBuffer(iv)
+		out := &bytes.Buffer{}
 		if err := priKeyIO(pri, bytes.NewReader(in), out, isEncrytp); err != nil {
 			return nil, err
 		}
@@ -108,8 +114,8 @@ func pubKeyIO(pub *rsa.PublicKey, in io.Reader, out io.Writer, isEncrytp bool) (
 	var b []byte
 	size := 0
 	for {
-		size, err = in.Read(buf)
-		if err != nil {
+		size, err = io.ReadFull(in, buf) // Read 可能只读到半块，必须读满一块再处理
+		if err != nil && err != io.ErrUnexpectedEOF {
 			if err == io.EOF {
 				return nil
 			}
@@ -132,7 +138,6 @@ func pubKeyIO(pub *rsa.PublicKey, in io.Reader, out io.Writer, isEncrytp bool) (
 			return err
 		}
 	}
-	return nil
 }
 
 // 私钥加密或解密Reader
@@ -145,8 +150,8 @@ func priKeyIO(pri *rsa.PrivateKey, r io.Reader, w io.Writer, isEncrytp bool) (er
 	var b []byte
 	size := 0
 	for {
-		size, err = r.Read(buf)
-		if err != nil {
+		size, err = io.ReadFull(r, buf) // Read 可能只读到半块，必须读满一块再处理
+		if err != nil && err != io.ErrUnexpectedEOF {
 			if err == io.EOF {
 				return nil
 			}
@@ -169,7 +174,6 @@ func priKeyIO(pri *rsa.PrivateKey, r io.Reader, w io.Writer, isEncrytp bool) (er
 			return err
 		}
 	}
-	return nil
 }
 
 // 公钥解密
