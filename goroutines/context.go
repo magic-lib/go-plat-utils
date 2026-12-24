@@ -28,12 +28,10 @@ var (
 
 // getInitCache 初始化并获得缓存
 func getInitCache() *gocache.Cache {
-	if ctxCache == nil {
-		onceCache.Do(func() {
-			ctxCache = gocache.New(expiration, cleanupInterval)
-			localStorage.Set(getCurrentGoId()) //初始化
-		})
-	}
+	onceCache.Do(func() {
+		ctxCache = gocache.New(expiration, cleanupInterval)
+		localStorage.Set(getCurrentGoId()) //初始化
+	})
 	ctxKey := localStorage.Get()
 	if ctxKey == "" {
 		localStorage.Set(getCurrentGoId())
